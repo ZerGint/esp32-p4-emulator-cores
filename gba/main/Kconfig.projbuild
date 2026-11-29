@@ -1,0 +1,493 @@
+# Copyright (C) 2026 Midworld Kim
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+menu "gpSP transport"
+
+    config GPSP_GBA_OTA
+        bool "Build as standalone GBA OTA"
+        default y
+
+    config GPSP_DIVARM_ZERO_COMPAT
+        bool "Enable DivArm divide-by-zero compatibility"
+        depends on GPSP_GBA_OTA
+        default y
+        help
+            Handle zero divisors in GBA BIOS SWI 0x07 using the
+            mGBA-compatible behavior. This selects the corresponding
+            built-in BIOS image at build time.
+
+    config GPSP_PROFILE
+        bool "Emit lightweight rolling gameplay performance profile"
+        default n
+        help
+            Collect aggregate 120-frame / 2-second timing and PCM queue
+            statistics without changing frame pacing or core behavior.
+
+    config GPSP_GBA_VIDEO_DIAGNOSTICS
+        bool "Emit GBA video pipeline diagnostics"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Collect bounded GBA callback, display queue, worker, and LCD
+            timing counters. No per-frame log messages or behavior changes.
+
+    config GPSP_GBA_CPU_AUDIO_DIAGNOSTICS
+        bool "Emit GBA CPU execution and audio pipeline diagnostics"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Collect coarse retro_run stage times and PCM generation, queue,
+            and I2S worker counters. No per-instruction timing or behavior changes.
+
+    config GPSP_RV32_CPU_PHASE_PROFILE
+        bool "Profile RV32 GBA CPU execution phases"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Collect low-overhead RISC-V cycle counts for the translated-block
+            call envelope, lookup, scheduler/update, interpreter fallback,
+            and SMC invalidation. This does not instrument generated code.
+
+    config GPSP_RV32_MEMORY_AUDIT
+        bool "Emit RV32 JIT and heap capability audit diagnostics"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Log internal, DMA-capable, executable and PSRAM heap statistics
+            at BLE state changes, after ROM load and every 2 seconds while
+            the game runs. Intended only for a dedicated diagnostic build.
+
+    config GPSP_RV32_DISPATCH_DIAGNOSTICS
+        bool "Emit RV32 block dispatch counters"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Collect calls, resume/direct-link returns and branch-cache hits
+            around translated block dispatch. Adds a periodic log record.
+
+    config GPSP_RV32_LINK_PROFILE
+        bool "Profile RV32 JIT C-boundary transitions"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Count C-to-trampoline entries/returns, C dispatcher branch-cache
+            hits/misses and C-visible native exit causes. Does not modify
+            generated link slots or shared Thumb assembly fast paths.
+
+    config GPSP_RV32_SMC_STAGE_PROFILE
+        bool "Profile RV32 SMC invalidation stages"
+        depends on GPSP_PROFILE && GPSP_GBA_OTA
+        default n
+        help
+            Collect aggregate SMC batch classifications and cycle counts for
+            dirty preparation, unit collection, patching, metadata updates,
+            native unlink and shared branch-cache invalidation. No per-store
+            timing, generated-code instrumentation, or SMC behavior changes.
+
+    config GPSP_GBA_STALL_TRACE
+        bool "Capture rare GBA frame and blocking stalls"
+        depends on GPSP_GBA_OTA
+        default n
+        help
+            Keep bounded timing records for unusually slow frame execution,
+            pacing waits, diagnostics, save polling, JIT upkeep and display
+            presentation. Records are buffered and printed only when the game
+            exits; no logging occurs from the measured path.
+
+    config GPSP_GBA_STALL_TRACE_FRAME_US
+        int "Frame wall-time trace threshold (us)"
+        depends on GPSP_GBA_STALL_TRACE
+        range 10000 500000
+        default 50000
+
+    config GPSP_GBA_STALL_TRACE_EXEC_US
+        int "Guest execution trace threshold (us)"
+        depends on GPSP_GBA_STALL_TRACE
+        range 10000 500000
+        default 40000
+
+    config GPSP_GBA_STALL_TRACE_WAIT_US
+        int "Blocking wait trace threshold (us)"
+        depends on GPSP_GBA_STALL_TRACE
+        range 5000 500000
+        default 20000
+
+    config GPSP_GBA_STALL_TRACE_DISPLAY_US
+        int "Display worker trace threshold (us)"
+        depends on GPSP_GBA_STALL_TRACE
+        range 10000 500000
+        default 40000
+
+    config GPSP_GBA_STALL_TRACE_MAINT_US
+        int "Maintenance and diagnostic trace threshold (us)"
+        depends on GPSP_GBA_STALL_TRACE
+        range 5000 500000
+        default 20000
+
+    config ESPEMU
+        bool "Use ESP-EMU backend"
+        default n
+        help
+            Use virtual Ethernet and the ESP-EMU host address.
+
+    config GPSP_BENCHMARK
+        bool "Emit fixed-frame benchmark results"
+        default n
+        help
+            Measure 64-frame windows from the first retro_run().
+            Wait for the host receiver before running the first frame.
+            Emit frame and detail records after the configured frame count.
+            Without STOP_AFTER_REPORT, keep reporting 64-frame windows.
+
+    config GPSP_BENCHMARK_STOP_AFTER_REPORT
+        bool "Stop after benchmark results"
+        depends on GPSP_BENCHMARK
+        default n
+        help
+            Stop the game and emit BENCH_DONE after the configured report.
+            Leave disabled to keep playing and reporting detail windows.
+
+    config GPSP_BENCHMARK_FRESH_SAVE
+        bool "Ignore cartridge saves during benchmark runs"
+        depends on GPSP_BENCHMARK
+        default n
+        help
+            Start with untouched cartridge save RAM and skip save writes.
+            Existing save files remain available for normal builds.
+
+    config GPSP_CARTRIDGE_AUTOSAVE
+        bool "Automatically load and write cartridge save RAM"
+        default n
+        help
+            Load cartridge save RAM at startup and write changes during play.
+            Leave disabled to use only manual full-state save and load.
+
+    config GPSP_BENCHMARK_FRAMES
+        int "Benchmark frame count"
+        depends on GPSP_BENCHMARK
+        range 64 5120
+        default 5120
+        help
+            Emit 64-frame windows. The last window may be shorter.
+
+    config GPSP_BENCHMARK_CAPTURE_STATE_FRAME
+        int "Save full state after benchmark frame (0 disables)"
+        depends on GPSP_BENCHMARK
+        range 0 GPSP_BENCHMARK_FRAMES
+        default 0
+        help
+            Save a full state after the selected frame for repeat benchmarks.
+
+    config GPSP_BENCHMARK_LOAD_STATE
+        bool "Load full state before benchmark frames"
+        depends on GPSP_BENCHMARK
+        default n
+        help
+            Load the ROM's full state file before the first measured frame.
+
+    config GPSP_BENCHMARK_HOLD_BUTTONS
+        hex "Buttons held during benchmark frames"
+        depends on GPSP_BENCHMARK
+        range 0x0 0xffff
+        default 0x0
+        help
+            RetroPad button mask held on every frame, e.g. 0x40 for left.
+
+    config GPSP_BENCHMARK_JIT_DETAIL
+        bool "Measure RV32 JIT block internals"
+        depends on GPSP_BENCHMARK
+        default y
+        help
+            Count RAM fast paths and time generated code and C helper bridges.
+            This adds work to every measured JIT call.
+
+    config GPSP_BENCHMARK_JIT_LOOKUP
+        bool "Measure RV32 JIT lookup and translation"
+        depends on GPSP_BENCHMARK
+        default y
+        help
+            Split lookup hits, misses, translation time, and cache flushes.
+            This adds work to every measured block lookup.
+
+    config GPSP_BENCHMARK_JIT_MISS_CLASS
+        bool "Classify RV32 JIT lookup misses"
+        depends on GPSP_BENCHMARK_JIT_LOOKUP
+        default y
+        help
+            Count repeated entry PCs and PCs inside prior translated blocks.
+            This keeps a block-range table and slows translation misses.
+
+    config GPSP_BENCHMARK_JIT_CODE_BYTES
+        bool "Count generated RV32 code bytes by purpose"
+        depends on GPSP_BENCHMARK_JIT_MISS_CLASS
+        default y
+        help
+            Count emitted guards, instruction bodies, timing, batch paths,
+            exits, and overlapping translations. Disabled builds omit the
+            counters.
+
+    config GPSP_BENCHMARK_PHASE_WORK
+        bool "Count timer, DMA, and sound work per frame"
+        depends on GPSP_BENCHMARK
+        default y
+        help
+            Count phase entries, requested DMA bytes, and generated sound
+            samples. This adds work to diagnostic benchmark runs.
+
+    config GPSP_BENCHMARK_VIDEO_DETAIL
+        bool "Measure GBA scanline stages"
+        depends on GPSP_BENCHMARK
+        default y
+        help
+            Time scanline setup and drawing by stage. This adds work to every
+            visible scanline and can change benchmark frame times.
+
+    config GPSP_BENCHMARK_INSTRET
+        bool "Count retired instructions per core phase"
+        depends on GPSP_BENCHMARK && IDF_TARGET_ARCH_RISCV
+        default n
+        help
+            Read the minstret CSR at each phase change. Use it where the CSR
+            exists, such as ESP-EMU, to compare generated code by executed
+            instruction count.
+
+    config GPSP_ESPEMU_UNTHROTTLED
+        bool "Run the core without guest-time frame pacing"
+        default n
+        help
+            Run retro_run() continuously for performance measurements.
+            Gameplay timing is not preserved in this mode. The frontend
+            still yields one FreeRTOS tick every 60 frames for watchdog
+            housekeeping.
+
+    config GPSP_ESPEMU_HOST
+        string "Host viewer IPv4 address"
+        depends on ESPEMU
+        default "192.168.4.1"
+        help
+            Address used by the ESP-EMU user network to reach the host.
+
+    config GPSP_ESPEMU_PORT
+        int "Host viewer TCP port"
+        depends on ESPEMU
+        range 1024 65535
+        default 24680
+
+endmenu
+
+menu "gpSP physical network"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_SERVER_HOST
+        string "Frame receiver IPv4 address"
+        default ""
+        help
+            Leave empty to disable frame transmission.
+
+    config GPSP_SERVER_PORT
+        int "Frame receiver TCP port"
+        range 1024 65535
+        default 24680
+
+    config GPSP_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config GPSP_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config GPSP_WIFI_PREFER_5GHZ
+        bool "Prefer 5 GHz Wi-Fi"
+        depends on SLAVE_SOC_WIFI_SUPPORT_5G
+        default y
+        help
+            Scan all channels and pick a 5 GHz access point for the
+            configured SSID unless it is much weaker than a 2.4 GHz one.
+
+    config GPSP_WIFI_5GHZ_RSSI_BONUS
+        int "5 GHz RSSI bonus (dB)"
+        depends on GPSP_WIFI_PREFER_5GHZ
+        range 0 60
+        default 20
+        help
+            A 5 GHz access point wins while its RSSI is within this many dB
+            of the best 2.4 GHz one.
+
+endmenu
+
+menu "gpSP SD card"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_SD_CARD
+        bool "Load ROMs from the SD card"
+        default y
+        help
+            Mount the SD card (SDMMC slot 0) at boot. With a card, the ROM
+            is chosen in this order: a file name sent over the console
+            within the wait time, "rom=<name>" in /sdcard/gpsp.cfg, then
+            the ROM in the storage partition.
+
+    config GPSP_SD_ROM_WAIT_MS
+        int "Console wait for a ROM name (ms)"
+        depends on GPSP_SD_CARD
+        range 0 10000
+        default 2000
+
+    config GPSP_SD_LDO_CHAN
+        int "On-chip LDO channel for SD power (-1 for none)"
+        depends on GPSP_SD_CARD
+        range -1 4
+        default -1
+
+endmenu
+
+config GPSP_SD_MOUNT_PATH
+    string "GBA SD mount path"
+    default "/sdcard"
+
+config GPSP_SD_ROM_DIR
+    string "GBA ROM folder"
+    default "/sdcard/emulator/roms/gba"
+
+config GPSP_SD_SAVE_DIR
+    string "GBA save folder"
+    default "/sdcard/emulator/saves/gba"
+
+menu "gpSP LCD"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_LCD
+        bool "Show the game on an SPI ST7789 LCD"
+        default n
+        help
+            320x240 ST7789 panel on SPI2: SCLK=20, MOSI=21, CS=5, DC=26,
+            RST=25, BL=32. The 240x160 frame is drawn 1:1 in the center.
+
+    config GPSP_LCD_SPI_MHZ
+        int "SPI clock (MHz)"
+        depends on GPSP_LCD
+        range 10 80
+        default 40
+
+    config GPSP_LCD_BGR
+        bool "Use BGR color order"
+        depends on GPSP_LCD
+        default n
+
+    config GPSP_LCD_INVERT_COLORS
+        bool "Enable panel color inversion"
+        depends on GPSP_LCD
+        default y
+
+    config GPSP_LCD_ROTATE_180
+        bool "Rotate by 180 degrees"
+        depends on GPSP_LCD
+        default n
+
+    config GPSP_GAME_MENU
+        bool "Game OS in-game menu"
+        depends on (GPSP_LCD || GPSP_GBA_OTA) && !GPSP_BENCHMARK
+        default y
+        help
+            Enables the Game OS overlay with resume, save state, load state,
+            and exit game actions.
+
+endmenu
+
+menu "gpSP serial input"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU && ESP_CONSOLE_UART && !GPSP_BENCHMARK
+
+    config GPSP_SERIAL_INPUT
+        bool "Read buttons from the console UART"
+        default y
+        help
+            Accept the host viewer's input messages on the console UART
+            (espemu-host --serial). Buttons release after 0.5 seconds
+            without a message.
+
+endmenu
+
+menu "gpSP USB gamepad"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU && !GPSP_BENCHMARK
+
+    config GPSP_USB_PAD
+        bool "Read buttons from a USB gamepad"
+        default n
+        help
+            Gamepad on the P4 Nano USB-A port: XInput (Xbox 360 class),
+            Xbox One, Switch Pro Controller, DualShock 4 or DualSense,
+            wired or through a 2.4 GHz dongle.
+
+    config GPSP_USB_PAD_HID_DUMP
+        bool "Log raw reports of other HID devices"
+        depends on GPSP_USB_PAD
+        default n
+        help
+            Open other HID devices and log each changed report, to work
+            out a new pad's layout. Their buttons are not used. Sticks
+            can flood the console UART, which serial input also uses.
+
+endmenu
+
+menu "gpSP status"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_STATUS
+        bool "Report CPU use, free memory and chip temperature"
+        default y
+        select FREERTOS_GENERATE_RUN_TIME_STATS
+        select FREERTOS_USE_TRACE_FACILITY
+        select FREERTOS_USE_STATS_FORMATTING_FUNCTIONS
+        select FREERTOS_VTASKLIST_INCLUDE_COREID
+        help
+            Logs a STAT line every 2 seconds and shows the values in the
+            LCD borders. The host viewer's F2 prints a per-task table.
+
+endmenu
+
+menu "gpSP cache"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_DCACHE_AUTOLOAD
+        bool "Prefetch PSRAM data into the L1 data cache"
+        depends on SPIRAM
+        default y
+        help
+            Enables L1 data cache autoload over PSRAM on cache misses
+            and hits.
+
+endmenu
+
+menu "gpSP audio"
+    depends on IDF_TARGET_ESP32P4 && !ESPEMU
+
+    config GPSP_AUDIO
+        bool "Play sound on the onboard speaker"
+        default n
+        help
+            ES8311 DAC and amplifier of the P4 Nano. The core makes sound at
+            32,768 Hz and the I2S clock runs at the same rate, so samples
+            only need a mono mix.
+
+    config GPSP_FRAMESKIP_AUTO
+        bool "Skip drawing frames that fall behind"
+        depends on GPSP_AUDIO && !GPSP_BENCHMARK
+        default n
+        help
+            While the speaker queue runs low, the core emulates frames
+            without drawing them, so game speed holds when frames take
+            too long. At most 30 frames in a row are skipped. This is the
+            default; "frameskip=" in gpsp.cfg overrides it.
+
+    config GPSP_FRAMESKIP_THRESHOLD
+        int "Skip below this speaker queue level (% of target)"
+        depends on GPSP_AUDIO && !GPSP_BENCHMARK
+        range 10 200
+        default 50
+        help
+            Automatic frameskip starts when the speaker queue falls below
+            this share of its 100 ms target. "frameskip_threshold=" in
+            gpsp.cfg overrides it.
+
+endmenu

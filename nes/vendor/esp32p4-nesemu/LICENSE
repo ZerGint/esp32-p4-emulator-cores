@@ -1,0 +1,37 @@
+esp32p4-nesemu — licensing overview
+===================================
+
+This repository is a composite work. Different directories carry different
+licenses; the combined firmware image is bound by the most restrictive of them
+(the LGPL v2 of the nofrendo core).
+
+1. main/nofrendo/**
+   Nofrendo, (c) 1998-2000 Matthew Conte <matt@conte.com>, plus the ESP32
+   fixes carried by Espressif's esp32-nesemu port.
+   Licensed under version 2 of the GNU Library General Public License, as
+   stated in the header of every source file in that directory. Those headers
+   are authoritative and must be preserved in any redistribution.
+   Upstream: https://github.com/espressif/esp32-nesemu
+
+2. main/nofrendo-esp32p4/osd_p4.c, main/nofrendo-esp32p4/osd_vpad.{c,h},
+   main/main.c, main/lvgl_adapter_init.{c,h}, main/CMakeLists.txt,
+   CMakeLists.txt, sdkconfig.defaults, partitions.csv, README*.md
+   The ESP32-P4 OSD/glue layer and project scaffolding written for this
+   project. Copyright (c) 2026 tangstoney.
+   Licensed under the Apache License, Version 2.0:
+   http://www.apache.org/licenses/LICENSE-2.0
+
+   Note: main/nofrendo-esp32p4/ also still contains the unused upstream OSD
+   files (osd.c, video_audio.c, spi_lcd.{c,h}, psxcontroller.{c,h}). They are
+   not compiled (see main/CMakeLists.txt) and remain under their original
+   licenses.
+
+3. components/**, managed_components/**
+   Third-party components from the ESP Component Registry (Espressif, LVGL,
+   chmorgan and others), each under its own license — mostly Apache-2.0 and
+   MIT. See the LICENSE file inside each component directory.
+
+4. main/roms/**
+   Game ROM images. These are NOT covered by any of the licenses above and
+   are not owned by this project. Use only ROMs you are legally entitled to
+   use.

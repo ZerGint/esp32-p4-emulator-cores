@@ -1,0 +1,11 @@
+build/
+**/managed_components/
+**/sdkconfig
+**/sdkconfig.old
+__pycache__/
+*.log
+*.bin
+!gba/components/gpsp/core/bios/*.bin
+*.elf
+*.map
+*.papp

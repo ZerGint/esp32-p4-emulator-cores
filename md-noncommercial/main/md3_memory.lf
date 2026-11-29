@@ -1,0 +1,44 @@
+# Move static buffers of PicoDrive parts MD OTA 3 does not run (alternative
+# renderer, Sega CD, 32X, CD MP3 tracks, YM2413) and profiler histograms
+# from internal RAM to PSRAM. About 150 KiB of internal RAM was held by them,
+# leaving almost no internal DMA RAM for the display, audio, BLE and Hosted.
+# The code is unchanged; a buffer still used would simply live in PSRAM.
+# The 32X state (sh2s) uses EXT_RAM_BSS_ATTR in 32x.c: ldgen rejects an
+# object name that starts with a digit.
+
+[scheme:md3_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:md3_unused_buffers]
+archive: libmain.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        draw2 (md3_extram_bss)
+        cdc (md3_extram_bss)
+        cdd (md3_extram_bss)
+        platform_common_mp3_drmp3 (md3_extram_bss)
+        ym2413 (md3_extram_bss)
+        md3_pprof (md3_extram_bss)
+        sound:cdda_out_buffer (md3_extram_bss)
+
+# Hot PicoDrive code runs from internal RAM instead of XIP PSRAM: behind the
+# shared 128 KiB L2 cache it competed with the 400 KiB 68000 core, its
+# 256 KiB jump table and all emulated memory. Profile (Alien 3 / Contra,
+# per frame): Z80 2-6 ms, YM2612 3-4.5 ms, drawing ~4 ms, plus the memory
+# and VDP handlers every 68000 access goes through. ~150 KiB of code; the
+# 400 KiB 68000 core itself stays in PSRAM.
+[mapping:md3_hot_code]
+archive: libmain.a
+entries:
+    cz80 (noflash_text)
+    ym2612 (noflash_text)
+    draw (noflash_text)
+    memory (noflash_text)
+    videoport (noflash_text)
+    sound (noflash_text)
+    sn76496 (noflash_text)
+    mix (noflash_text)
+    sek (noflash_text)
+    pico (noflash_text)

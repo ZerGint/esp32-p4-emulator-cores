@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# a patch must keep the line endings it was made with; the BIOS images are binary
+*.patch text eol=lf
+*.bin binary
