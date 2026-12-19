@@ -43,6 +43,7 @@
 #include "xbox_ble_host.h"
 #include "esp_vfs_fat.h"
 #include "es8311_codec.h"
+#include "../../common/game_ext_amp.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -2112,6 +2113,7 @@ static void audio_worker(void *arg)
             xSemaphoreGive(s_audio_codec_mutex);
             continue;
         }
+        game_ext_amp_write(block->samples, block->count, s_volume_percent);
         const int err = esp_codec_dev_write(s_codec, block->samples,
                                             block->count * AUDIO_CHANNELS *
                                                 (int)sizeof(int16_t));
@@ -2812,6 +2814,7 @@ static esp_err_t init_audio(void)
     if (codec_err != ESP_CODEC_DEV_OK) return ESP_FAIL;
     codec_err = esp_codec_dev_set_out_mute(s_codec, true);
     if (codec_err != ESP_CODEC_DEV_OK) return ESP_FAIL;
+    game_ext_amp_init(s_audio_rate, GPIO_NUM_53);
     s_audio_muted = true;
     s_audio_queue = xQueueCreate(AUDIO_QUEUE_DEPTH, sizeof(audio_block_t));
     if (s_audio_queue == NULL) return ESP_ERR_NO_MEM;
@@ -2938,6 +2941,7 @@ esp_err_t waveshare_game_hw_native_audio_set_rate(uint32_t sample_rate)
         (void)esp_codec_dev_open(s_codec, &sample_cfg);
         (void)esp_codec_dev_set_out_vol(s_codec, s_volume_percent);
     }
+    game_ext_amp_set_rate(s_audio_rate, GPIO_NUM_53);
     (void)esp_codec_dev_set_out_mute(s_codec, true);
     s_audio_muted = true;
     __atomic_store_n(&s_audio_pause_requested, was_paused, __ATOMIC_RELEASE);

@@ -3,6 +3,7 @@
 Changes made to the code of this directory after it was taken from its origin (see `LICENSING.md`), newest first.
 The dates are those of the changes in the development repository.
 
+- 2026-12-19: sound on the external I2S amplifiers when they are selected in the service menu (common/game_ext_amp.h)
 - 2026-11-29: the partition table of the board is kept inside this directory (`partitions.csv`)
 - 2026-11-29: gamepad reconnection: a failed automatic reconnect is retried, a stale bond is replaced, and the user is asked to switch on pairing mode when that fails
 - 2026-11-20: SNES, MD, GBA, GBC: cached touch controls, RESTART GAME by core reset, YES/NO before load state and restart
