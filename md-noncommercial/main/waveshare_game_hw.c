@@ -44,6 +44,7 @@
 #include "esp_vfs_fat.h"
 #include "es8311_codec.h"
 #include "../../common/game_ext_amp.h"
+#include "../../common/game_bt_audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -1005,14 +1006,31 @@ static void draw_volume_slider(uint8_t fb_index)
     s_hud_volume[fb_index] = s_volume_percent;
 }
 
+/* Writes a whole frame back from the cache in pieces. esp_cache_msync holds the interrupts off for
+ * the whole range it is given: about 0.4 ms for a 768 KB frame (measured 12-24 in the assistant with
+ * an interrupt latency probe; 0.14 ms in 32 KB pieces). The display driver has to restart its transfer
+ * from an interrupt within the vertical blanking, about 0.85 ms, and a late restart shows as one blue
+ * frame: the pieces leave more room for whatever else delays that interrupt. The 3.6 ms maximum that
+ * LCD_PERF once printed for this call is wall time and includes task switches. */
+static esp_err_t cache_writeback_frame(void *buffer)
+{
+    const size_t bytes = LCD_PHYS_W * LCD_PHYS_H * sizeof(uint16_t);
+    const size_t piece = 32u * 1024u;
+    for (size_t offset = 0; offset < bytes; offset += piece) {
+        const size_t len = bytes - offset < piece ? bytes - offset : piece;
+        const esp_err_t err = esp_cache_msync((uint8_t *)buffer + offset, len,
+                                              ESP_CACHE_MSYNC_FLAG_DIR_C2M |
+                                                  ESP_CACHE_MSYNC_FLAG_TYPE_DATA |
+                                                  ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+        if (err != ESP_OK) return err;
+    }
+    return ESP_OK;
+}
+
 static esp_err_t present_draw_buffer(void)
 {
     if (s_draw_buffer == NULL || s_panel == NULL) return ESP_ERR_INVALID_STATE;
-    esp_err_t err = esp_cache_msync(s_draw_buffer,
-                                    LCD_PHYS_W * LCD_PHYS_H * sizeof(uint16_t),
-                                    ESP_CACHE_MSYNC_FLAG_DIR_C2M |
-                                        ESP_CACHE_MSYNC_FLAG_TYPE_DATA |
-                                        ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    esp_err_t err = cache_writeback_frame(s_draw_buffer);
     if (err != ESP_OK) return err;
     s_fb_requested = s_render_fb;
     if (s_fb_switch_done != NULL) {
@@ -2113,6 +2131,7 @@ static void audio_worker(void *arg)
             xSemaphoreGive(s_audio_codec_mutex);
             continue;
         }
+        game_bt_audio_write(block->samples, block->count, s_volume_percent);
         game_ext_amp_write(block->samples, block->count, s_volume_percent);
         const int err = esp_codec_dev_write(s_codec, block->samples,
                                             block->count * AUDIO_CHANNELS *
@@ -2635,11 +2654,7 @@ static esp_err_t init_lcd(void)
     memset(s_framebuffers[0], 0, LCD_PHYS_W * LCD_PHYS_H * sizeof(uint16_t));
     memset(s_framebuffers[1], 0, LCD_PHYS_W * LCD_PHYS_H * sizeof(uint16_t));
     for (unsigned i = 0; i < 2; ++i) {
-        err = esp_cache_msync(s_framebuffers[i],
-                              LCD_PHYS_W * LCD_PHYS_H * sizeof(uint16_t),
-                              ESP_CACHE_MSYNC_FLAG_DIR_C2M |
-                                  ESP_CACHE_MSYNC_FLAG_TYPE_DATA |
-                                  ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+        err = cache_writeback_frame(s_framebuffers[i]);
         if (err != ESP_OK) return err;
     }
     s_vsync = xSemaphoreCreateBinary();
@@ -2815,6 +2830,7 @@ static esp_err_t init_audio(void)
     codec_err = esp_codec_dev_set_out_mute(s_codec, true);
     if (codec_err != ESP_CODEC_DEV_OK) return ESP_FAIL;
     game_ext_amp_init(s_audio_rate, GPIO_NUM_53);
+    game_bt_audio_init(s_audio_rate, GPIO_NUM_53);
     s_audio_muted = true;
     s_audio_queue = xQueueCreate(AUDIO_QUEUE_DEPTH, sizeof(audio_block_t));
     if (s_audio_queue == NULL) return ESP_ERR_NO_MEM;
@@ -2942,6 +2958,7 @@ esp_err_t waveshare_game_hw_native_audio_set_rate(uint32_t sample_rate)
         (void)esp_codec_dev_set_out_vol(s_codec, s_volume_percent);
     }
     game_ext_amp_set_rate(s_audio_rate, GPIO_NUM_53);
+    game_bt_audio_set_rate(s_audio_rate, GPIO_NUM_53);
     (void)esp_codec_dev_set_out_mute(s_codec, true);
     s_audio_muted = true;
     __atomic_store_n(&s_audio_pause_requested, was_paused, __ATOMIC_RELEASE);
@@ -3158,6 +3175,9 @@ esp_err_t waveshare_game_hw_init(papp_services_v2_t *services,
         return ESP_ERR_INVALID_ARG;
     ESP_LOGI(TAG, "Initializing Waveshare ESP32-P4 4.3-inch hardware");
     load_shared_volume();
+    /* Bluetooth headphones that the assistant left connected: the board keeps them for ten seconds only. */
+    if (!game_bt_audio_begin() && s_game_bt_speaker_volume >= 0)
+        s_volume_percent = (uint8_t)s_game_bt_speaker_volume;
     load_sharp_pixels();
     load_audio_rate_setting();
     load_display_brightness();

@@ -81,7 +81,7 @@ idf_component_register(
                  "${PICO_ROOT}" "${PICO_ROOT}/platform_common" "${PICO_ROOT}/platform_common/dr_libs"
     REQUIRES app_update esp_app_format esp_partition esp_psram esp_mm esp_hw_support
         spi_flash esp_timer freertos nvs_flash driver esp_driver_gpio esp_driver_i2c
-        esp_driver_i2s esp_driver_ledc esp_driver_ppa esp_driver_dma esp_driver_sdmmc esp_lcd esp_lcd_touch
+        esp_driver_i2s esp_driver_uart esp_driver_ledc esp_driver_ppa esp_driver_dma esp_driver_sdmmc esp_lcd esp_lcd_touch
         esp_codec_dev fatfs sdmmc esp_hosted bt
 )
 

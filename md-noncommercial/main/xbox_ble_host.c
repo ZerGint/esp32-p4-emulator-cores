@@ -1101,6 +1101,17 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         ESP_LOGI(TAG, "BLE_GAP_EVENT_DISCONNECT reason=%d", event->disconnect.reason);
         controller_conn_t *gone = connection_by_handle(event->disconnect.conn.conn_handle);
         uint8_t gone_slot = 0u;
+        if (gone == NULL && s_connect_in_progress) {
+            /* The link dropped before the host reported it as connected (seen on 12-24: the controller
+               closed it 0.4 s after the request). No connect event follows, so the attempt ends here.
+               Without this the flag stayed set and no search or connection started until a restart. */
+            s_connect_in_progress = false;
+            const bool auto_failed = s_auto_reconnect_pending;
+            s_auto_reconnect_pending = false;
+            ESP_LOGW(TAG, "CONNECT_DROPPED_EARLY reason=%d auto=%u", event->disconnect.reason, auto_failed);
+            if (auto_failed && !s_user_disconnect && !s_repair_pending)
+                note_reconnect_failure(&s_pending_connect_addr, false, "connect_dropped");
+        }
         if (gone != NULL && gone->auto_reconnect_pending) {
             ESP_LOGI(TAG, "AUTO_RECONNECT_RESULT stage=disconnect result=fail reason=%d",
                      event->disconnect.reason);

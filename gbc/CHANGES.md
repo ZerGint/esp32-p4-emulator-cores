@@ -3,6 +3,9 @@
 Changes made to the code of this directory after it was taken from its origin (see `LICENSING.md`), newest first.
 The dates are those of the changes in the development repository.
 
+- 2026-12-24: a frame is written back from the cache in 32 KB pieces: interrupts stay off for a shorter time, which removes one cause of a single blue frame on the screen
+- 2026-12-24: gamepad: a connect attempt ends when the controller drops the link before the connection is reported; before, the automatic reconnect stayed blocked until a restart
+- 2026-12-24: sound on Bluetooth headphones of the optional ESP32 Bluetooth module, when the assistant left them connected (common/game_bt_audio.h)
 - 2026-12-19: sound on the external I2S amplifiers when they are selected in the service menu (common/game_ext_amp.h)
 - 2026-11-29: the build in this repository no longer lists the unused PAPP include directory
 - 2026-11-29: gamepad reconnection: a failed automatic reconnect is retried, a stale bond is replaced, and the user is asked to switch on pairing mode when that fails
